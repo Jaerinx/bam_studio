@@ -51,6 +51,37 @@ export function sepayCheckoutUrl() {
     : "https://pay-sandbox.sepay.vn/v1/checkout/init";
 }
 
+export function sepayApiBase() {
+  return sepayEnv() === "production"
+    ? "https://pgapi.sepay.vn"
+    : "https://pgapi-sandbox.sepay.vn";
+}
+
+export async function fetchSepayOrder(invoiceNumber: string) {
+  const merchantId = Deno.env.get("SEPAY_MERCHANT_ID");
+  const merchantSecret = Deno.env.get("SEPAY_MERCHANT_SECRET");
+  if (!merchantId || !merchantSecret) {
+    throw new Error("SePay merchant credentials are not set");
+  }
+
+  const auth = btoa(`${merchantId}:${merchantSecret}`);
+  const response = await fetch(
+    `${sepayApiBase()}/v1/order/detail/${encodeURIComponent(invoiceNumber)}`,
+    {
+      headers: {
+        Authorization: `Basic ${auth}`,
+        Accept: "application/json",
+      },
+    },
+  );
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new Error(`SePay order lookup failed (${response.status})`);
+  }
+  const payload = await response.json() as { data?: Record<string, unknown> };
+  return payload.data ?? null;
+}
+
 export function appPublicUrl() {
   return (Deno.env.get("APP_PUBLIC_URL") ?? "https://jaerinx.github.io/bam_studio").replace(/\/$/, "");
 }

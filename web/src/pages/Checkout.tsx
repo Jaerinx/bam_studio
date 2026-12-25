@@ -5,6 +5,24 @@ import { formatVnd, formatWhen, invokeFunction } from '../lib/api'
 import { supabase } from '../lib/supabase'
 import type { CheckoutPayment, Order } from '../lib/types'
 
+function isSepayPayment(payment: CheckoutPayment | null) {
+  return Boolean(payment?.checkoutUrl && payment.checkoutFields && payment.provider !== 'vietqr')
+}
+
+function isVietQrPayload(value: string | null | undefined) {
+  return Boolean(value && value.startsWith('000201') && value.includes('A000000727'))
+}
+
+function readStoredPayment(orderId: string) {
+  const stored = sessionStorage.getItem(`checkout:${orderId}`)
+  if (!stored) return null
+  try {
+    return JSON.parse(stored) as CheckoutPayment
+  } catch {
+    return null
+  }
+}
+
 export function Checkout() {
   const { orderId } = useParams()
   const [searchParams] = useSearchParams()
@@ -36,8 +54,28 @@ export function Checkout() {
       if (next?.status === 'paid') navigate('/access')
     }
 
+    async function refreshPayment() {
+      try {
+        const result = await invokeFunction<{ payment: CheckoutPayment; order?: Order }>('checkout-session', {
+          orderId,
+        })
+        if (cancelled) return
+        setPayment(result.payment)
+        if (result.order) setOrder(result.order)
+        if (result.payment.provider === 'paid' || result.order?.status === 'paid') {
+          navigate('/access')
+        }
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not start checkout')
+      }
+    }
+
     load()
-    const timer = window.setInterval(load, 4000)
+    refreshPayment()
+    const timer = window.setInterval(() => {
+      load()
+      refreshPayment()
+    }, 4000)
     return () => {
       cancelled = true
       window.clearInterval(timer)
@@ -46,27 +84,29 @@ export function Checkout() {
 
   useEffect(() => {
     if (!orderId) return
-    invokeFunction<{ payment: CheckoutPayment }>('checkout-session', { orderId })
-      .then((result) => setPayment(result.payment))
-      .catch((err) => setError(err instanceof Error ? err.message : 'Could not start checkout'))
+    const stored = readStoredPayment(orderId)
+    if (stored) setPayment(stored)
   }, [orderId])
 
   useEffect(() => {
-    if (!order || payment?.provider === 'sepay_pg') return
-    const stored = sessionStorage.getItem(`checkout:${order.id}`)
-    const storedPayment = stored
-      ? (JSON.parse(stored) as { qrImageUrl?: string | null; qrPayload?: string | null })
-      : null
-    if (payment?.qrImageUrl || storedPayment?.qrImageUrl) {
-      setQr(payment?.qrImageUrl || storedPayment?.qrImageUrl || '')
+    if (!order || !payment || isSepayPayment(payment) || payment.provider === 'paid' || order.status === 'paid') {
+      setQr('')
       return
     }
-    const payload = payment?.qrPayload || storedPayment?.qrPayload || order.transfer_code
-    QRCode.toDataURL(payload, { margin: 1, width: 280 }).then(setQr).catch(() => setQr(''))
+    if (payment.qrImageUrl) {
+      setQr(payment.qrImageUrl)
+      return
+    }
+    if (!isVietQrPayload(payment.qrPayload)) {
+      setQr('')
+      setError('This order does not have a valid VietQR payment code.')
+      return
+    }
+    QRCode.toDataURL(payment.qrPayload!, { margin: 1, width: 280 }).then(setQr).catch(() => setQr(''))
   }, [order, payment])
 
   const checkoutURL = payment?.checkoutUrl
-  const checkoutFormfields = payment?.provider === 'sepay_pg' ? payment.checkoutFields : null
+  const checkoutFormfields = isSepayPayment(payment) ? payment?.checkoutFields : null
 
   useEffect(() => {
     if (!orderId || !checkoutFormfields || paymentResult) return
@@ -77,7 +117,7 @@ export function Checkout() {
   }, [orderId, checkoutFormfields, paymentResult])
 
   if (error) return <p className="error">{error}</p>
-  if (!order) return <p className="muted">Loading checkout…</p>
+  if (!order || !payment) return <p className="muted">Loading checkout…</p>
 
   if (checkoutFormfields && checkoutURL) {
     return (
@@ -120,7 +160,7 @@ export function Checkout() {
         Transfer with this exact content so the payment can be matched to your order:
       </p>
       <p className="code-chip">{order.transfer_code}</p>
-      {qr ? <img className="qr" src={qr} alt="Transfer code QR" /> : null}
+      {qr ? <img className="qr" src={qr} alt="VietQR payment code" /> : null}
       <p className="muted">Status: {order.status}. Expires {formatWhen(order.expires_at)}.</p>
       <p className="muted">
         After the bank confirms the transfer, this page opens today’s code automatically.

@@ -1,7 +1,37 @@
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
-import { buildSepayCheckout, sepayCheckoutConfigured } from "../_shared/sepay.ts";
+import { fulfillPaidOrder, parseVndAmount } from "../_shared/fulfill.ts";
+import { buildSepayCheckout, fetchSepayOrder, sepayCheckoutConfigured } from "../_shared/sepay.ts";
 import { createAdminClient, errorMessage, errorStatus, requireUser } from "../_shared/supabase.ts";
-import { buildVietQrPayload, vietQrImageUrl } from "../_shared/vietqr.ts";
+import { buildVietQrPayment } from "../_shared/vietqr.ts";
+
+function asRecord(value: unknown) {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+}
+
+async function reconcileSepayOrder(
+  admin: ReturnType<typeof createAdminClient>,
+  invoiceNumber: string,
+) {
+  const remote = await fetchSepayOrder(invoiceNumber);
+  if (!remote || remote.order_status !== "CAPTURED") return false;
+
+  const transactions = Array.isArray(remote.transactions) ? remote.transactions : [];
+  const approved = transactions
+    .map((item) => asRecord(item))
+    .find((item) => item?.transaction_status === "APPROVED") ?? asRecord(transactions[0]);
+  const amount = parseVndAmount(remote.order_amount ?? approved?.transaction_amount);
+  const txnId = approved?.transaction_id ?? approved?.id ?? remote.id ?? invoiceNumber;
+  if (!amount || txnId == null) return false;
+
+  const result = await fulfillPaidOrder(
+    admin,
+    invoiceNumber,
+    amount,
+    String(txnId),
+    { source: "sepay_reconcile", order: remote },
+  );
+  return result.ok;
+}
 
 Deno.serve(async (req) => {
   const options = handleOptions(req);
@@ -30,6 +60,16 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (planError) throw planError;
 
+    if (order.status === "pending" && sepayCheckoutConfigured()) {
+      await reconcileSepayOrder(admin, order.transfer_code);
+      const { data: refreshed } = await admin
+        .from("orders")
+        .select("id, user_id, plan_id, amount_vnd, transfer_code, status, expires_at")
+        .eq("id", orderId)
+        .maybeSingle();
+      if (refreshed) Object.assign(order, refreshed);
+    }
+
     if (order.status === "paid") {
       return jsonResponse({ order, plan, payment: { provider: "paid" } });
     }
@@ -48,41 +88,13 @@ Deno.serve(async (req) => {
       return jsonResponse({ order, plan, payment: checkout });
     }
 
-    const bankCode = Deno.env.get("BANK_CODE") ?? "";
-    const bankBin = Deno.env.get("BANK_BIN") ?? "";
-    const accountNumber = Deno.env.get("BANK_ACCOUNT") ?? "";
-    const accountName = Deno.env.get("ACCOUNT_NAME") ?? "";
-
     return jsonResponse({
       order,
       plan,
-      payment: {
-        provider: "vietqr",
-        bankCode,
-        accountNumber,
-        accountName,
+      payment: buildVietQrPayment({
         amountVnd: order.amount_vnd,
         transferCode: order.transfer_code,
-        qrPayload:
-          bankBin && accountNumber
-            ? buildVietQrPayload({
-                bankBin,
-                accountNumber,
-                amountVnd: order.amount_vnd,
-                transferCode: order.transfer_code,
-              })
-            : null,
-        qrImageUrl:
-          bankCode && accountNumber
-            ? vietQrImageUrl({
-                bankCode,
-                accountNumber,
-                accountName,
-                amountVnd: order.amount_vnd,
-                transferCode: order.transfer_code,
-              })
-            : null,
-      },
+      }),
     });
   } catch (error) {
     return jsonResponse({ error: errorMessage(error) }, errorStatus(error));

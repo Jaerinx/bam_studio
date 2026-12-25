@@ -56,3 +56,49 @@ export function vietQrImageUrl(input: {
   });
   return `https://img.vietqr.io/image/${input.bankCode}-${input.accountNumber}-compact2.png?${params}`;
 }
+
+export function vietQrConfigured() {
+  const bankBin = Deno.env.get("BANK_BIN") ?? "";
+  const bankCode = Deno.env.get("BANK_CODE") ?? "";
+  const accountNumber = Deno.env.get("BANK_ACCOUNT") ?? "";
+  return Boolean(accountNumber && (bankBin || bankCode));
+}
+
+export function buildVietQrPayment(input: {
+  amountVnd: number;
+  transferCode: string;
+}) {
+  const bankCode = Deno.env.get("BANK_CODE") ?? "";
+  const bankBin = Deno.env.get("BANK_BIN") ?? "";
+  const accountNumber = Deno.env.get("BANK_ACCOUNT") ?? "";
+  const accountName = Deno.env.get("ACCOUNT_NAME") ?? "";
+  if (!vietQrConfigured()) {
+    throw Object.assign(new Error("Payment is not configured"), { status: 503 });
+  }
+
+  return {
+    provider: "vietqr" as const,
+    bankCode,
+    accountNumber,
+    accountName,
+    amountVnd: input.amountVnd,
+    transferCode: input.transferCode,
+    qrPayload: bankBin
+      ? buildVietQrPayload({
+          bankBin,
+          accountNumber,
+          amountVnd: input.amountVnd,
+          transferCode: input.transferCode,
+        })
+      : null,
+    qrImageUrl: bankCode
+      ? vietQrImageUrl({
+          bankCode,
+          accountNumber,
+          accountName,
+          amountVnd: input.amountVnd,
+          transferCode: input.transferCode,
+        })
+      : null,
+  };
+}

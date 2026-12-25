@@ -2,7 +2,7 @@ import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { buildSepayCheckout, sepayCheckoutConfigured } from "../_shared/sepay.ts";
 import { createAdminClient, errorMessage, errorStatus, requireUser } from "../_shared/supabase.ts";
 import { randomTransferCode } from "../_shared/time.ts";
-import { buildVietQrPayload, vietQrImageUrl } from "../_shared/vietqr.ts";
+import { buildVietQrPayment, vietQrConfigured } from "../_shared/vietqr.ts";
 
 Deno.serve(async (req) => {
   const options = handleOptions(req);
@@ -21,6 +21,9 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (planError) throw planError;
     if (!plan?.active) return jsonResponse({ error: "That pass is not available" }, 400);
+    if (!sepayCheckoutConfigured() && !vietQrConfigured()) {
+      return jsonResponse({ error: "Payment is not configured" }, 503);
+    }
 
     const transferCode = randomTransferCode();
     const { data: order, error: orderError } = await admin
@@ -47,41 +50,13 @@ Deno.serve(async (req) => {
       return jsonResponse({ order, plan, payment: checkout });
     }
 
-    const bankCode = Deno.env.get("BANK_CODE") ?? "";
-    const bankBin = Deno.env.get("BANK_BIN") ?? "";
-    const accountNumber = Deno.env.get("BANK_ACCOUNT") ?? "";
-    const accountName = Deno.env.get("ACCOUNT_NAME") ?? "";
-
     return jsonResponse({
       order,
       plan,
-      payment: {
-        provider: "vietqr",
-        bankCode,
-        accountNumber,
-        accountName,
+      payment: buildVietQrPayment({
         amountVnd: plan.price_vnd,
         transferCode,
-        qrPayload:
-          bankBin && accountNumber
-            ? buildVietQrPayload({
-                bankBin,
-                accountNumber,
-                amountVnd: plan.price_vnd,
-                transferCode,
-              })
-            : null,
-        qrImageUrl:
-          bankCode && accountNumber
-            ? vietQrImageUrl({
-                bankCode,
-                accountNumber,
-                accountName,
-                amountVnd: plan.price_vnd,
-                transferCode,
-              })
-            : null,
-      },
+      }),
     });
   } catch (error) {
     return jsonResponse({ error: errorMessage(error) }, errorStatus(error));
