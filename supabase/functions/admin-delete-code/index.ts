@@ -1,6 +1,6 @@
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { errorMessage, errorStatus, requireSuperAdmin } from "../_shared/supabase.ts";
-import { allowDevSkipTtlock, deletePasscode, ttlockConfigured } from "../_shared/ttlock.ts";
+import { allowDevSkipTtlock, deletePasscode, ttlockConfigured, ttlockGatewayEnabled } from "../_shared/ttlock.ts";
 import { vietnamDateString } from "../_shared/time.ts";
 
 Deno.serve(async (req) => {
@@ -23,9 +23,9 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Code not found" }, 404);
     }
 
-    if (current.ttlock_pwd_id && ttlockConfigured()) {
+    if (current.ttlock_pwd_id && ttlockConfigured() && ttlockGatewayEnabled()) {
       await deletePasscode(current.ttlock_pwd_id);
-    } else if (current.ttlock_pwd_id && !allowDevSkipTtlock()) {
+    } else if (current.ttlock_pwd_id && !ttlockConfigured() && !allowDevSkipTtlock()) {
       return jsonResponse({ error: "TTLock credentials are not configured" }, 500);
     }
 

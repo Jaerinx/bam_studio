@@ -1,11 +1,12 @@
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { errorMessage, errorStatus, requireSuperAdmin } from "../_shared/supabase.ts";
-import { randomDigits, vietnamDateString, vietnamDayBounds } from "../_shared/time.ts";
+import { randomDigits, vietnamDateString, vietnamTtlockDayBounds } from "../_shared/time.ts";
 import {
   addCustomPasscode,
   allowDevSkipTtlock,
   getPeriodPasscode,
   ttlockConfigured,
+  ttlockGatewayEnabled,
 } from "../_shared/ttlock.ts";
 
 Deno.serve(async (req) => {
@@ -15,18 +16,24 @@ Deno.serve(async (req) => {
   try {
     const { user, admin } = await requireSuperAdmin(req);
     const body = await req.json();
-    const start = body.validFrom ? new Date(body.validFrom) : vietnamDayBounds(vietnamDateString()).start;
-    const end = body.validTo ? new Date(body.validTo) : vietnamDayBounds(vietnamDateString()).end;
+    const day = vietnamTtlockDayBounds(vietnamDateString());
+    const start = body.validFrom ? new Date(body.validFrom) : day.start;
+    const end = body.validTo ? new Date(body.validTo) : day.end;
     const custom = typeof body.passcode === "string" && body.passcode.trim().length > 0;
     const passcode = custom ? String(body.passcode).trim() : randomDigits(6);
-    if (!/^\d{4,9}$/.test(passcode)) {
+    if (custom && !/^\d{4,9}$/.test(passcode)) {
       return jsonResponse({ error: "Passcode must be 4 to 9 digits" }, 400);
+    }
+    if (custom && ttlockConfigured() && !ttlockGatewayEnabled()) {
+      return jsonResponse({
+        error: "Custom passcodes need a TTLock gateway. Leave digits blank to generate an offline cloud code.",
+      }, 400);
     }
 
     let ttlockPwdId: number | null = null;
     let storedPasscode = passcode;
     if (ttlockConfigured()) {
-      if (custom) {
+      if (custom && ttlockGatewayEnabled()) {
         const created = await addCustomPasscode({
           passcode,
           name: body.name,

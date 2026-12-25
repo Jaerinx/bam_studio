@@ -34,6 +34,14 @@ export function allowDevSkipTtlock() {
   return Deno.env.get("BAM_DEV_SKIP_TTLOCK") === "true";
 }
 
+export function ttlockGatewayEnabled() {
+  return Deno.env.get("TTLOCK_USE_GATEWAY") === "true";
+}
+
+function hourTimestamp(date: Date) {
+  return Math.floor(date.getTime() / 3_600_000) * 3_600_000;
+}
+
 async function getAccessToken() {
   if (tokenCache && tokenCache.expiresAt > Date.now() + 30_000) {
     return tokenCache.accessToken;
@@ -67,8 +75,8 @@ export async function getPeriodPasscode(start: Date, end: Date, name: string) {
   const data = await lockRequest("/v3/keyboardPwd/get", {
     keyboardPwdType: "3",
     keyboardPwdName: name,
-    startDate: String(start.getTime()),
-    endDate: String(end.getTime()),
+    startDate: String(hourTimestamp(start)),
+    endDate: String(hourTimestamp(end)),
   });
   return {
     passcode: String(data.keyboardPwd),

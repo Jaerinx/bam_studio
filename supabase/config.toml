@@ -17,11 +17,17 @@ enabled = true
 
 [auth]
 enabled = true
-site_url = "http://localhost:5173"
+site_url = "https://jaerinx.github.io/bam_studio"
 additional_redirect_urls = [
   "http://localhost:5173",
+  "http://localhost:5173/",
+  "http://localhost:5173/**",
   "http://127.0.0.1:5173",
-  "https://localhost:5173",
+  "http://127.0.0.1:5173/",
+  "http://127.0.0.1:5173/**",
+  "https://jaerinx.github.io/bam_studio",
+  "https://jaerinx.github.io/bam_studio/",
+  "https://jaerinx.github.io/bam_studio/**",
 ]
 enable_signup = true
 
@@ -36,6 +42,9 @@ secret = "env(GOOGLE_SECRET)"
 skip_nonce_check = false
 
 [functions.create-order]
+verify_jwt = true
+
+[functions.checkout-session]
 verify_jwt = true
 
 [functions.get-today-code]

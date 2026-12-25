@@ -1,4 +1,5 @@
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
+import { buildSepayCheckout, sepayCheckoutConfigured } from "../_shared/sepay.ts";
 import { createAdminClient, errorMessage, errorStatus, requireUser } from "../_shared/supabase.ts";
 import { randomTransferCode } from "../_shared/time.ts";
 import { buildVietQrPayload, vietQrImageUrl } from "../_shared/vietqr.ts";
@@ -35,6 +36,17 @@ Deno.serve(async (req) => {
       .single();
     if (orderError) throw orderError;
 
+    if (sepayCheckoutConfigured()) {
+      const checkout = await buildSepayCheckout({
+        orderId: order.id,
+        invoiceNumber: order.transfer_code,
+        amountVnd: plan.price_vnd,
+        description: `Thanh toan ${plan.name} ${order.transfer_code}`,
+        customerId: user.id,
+      });
+      return jsonResponse({ order, plan, payment: checkout });
+    }
+
     const bankCode = Deno.env.get("BANK_CODE") ?? "";
     const bankBin = Deno.env.get("BANK_BIN") ?? "";
     const accountNumber = Deno.env.get("BANK_ACCOUNT") ?? "";
@@ -44,6 +56,7 @@ Deno.serve(async (req) => {
       order,
       plan,
       payment: {
+        provider: "vietqr",
         bankCode,
         accountNumber,
         accountName,

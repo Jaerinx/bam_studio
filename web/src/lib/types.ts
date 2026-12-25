@@ -16,6 +16,16 @@ export type Plan = {
   active: boolean
 }
 
+export type CheckoutPayment = {
+  provider?: 'sepay_pg' | 'vietqr' | 'paid'
+  checkoutUrl?: string
+  checkoutFields?: Record<string, string>
+  formFields?: string[]
+  qrImageUrl?: string | null
+  qrPayload?: string | null
+  transferCode?: string
+}
+
 export type Order = {
   id: string
   user_id: string

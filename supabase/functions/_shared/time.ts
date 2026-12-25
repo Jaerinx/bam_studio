@@ -15,6 +15,12 @@ export function vietnamDayBounds(dateString: string) {
   return { start, end };
 }
 
+export function vietnamTtlockDayBounds(dateString: string) {
+  const start = new Date(`${dateString}T00:00:00+07:00`);
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  return { start, end };
+}
+
 export function addDays(date: Date, days: number) {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
 }

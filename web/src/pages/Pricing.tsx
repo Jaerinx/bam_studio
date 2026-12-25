@@ -34,9 +34,12 @@ export function Pricing() {
     try {
       const result = await invokeFunction<{
         order: { id: string }
-        payment: { qrImageUrl: string | null; qrPayload: string | null; transferCode: string }
+        payment: { provider?: string }
       }>('create-order', { planId: plan.id })
       sessionStorage.setItem(`checkout:${result.order.id}`, JSON.stringify(result.payment))
+      if (result.payment.provider === 'sepay_pg') {
+        sessionStorage.setItem(`checkout:${result.order.id}:autosubmit`, '1')
+      }
       navigate(`/checkout/${result.order.id}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not start checkout')
@@ -48,7 +51,7 @@ export function Pricing() {
   return (
     <section>
       <h1>Passes</h1>
-      <p className="lede">Pay with VietQR. Access lasts for the window on the pass you buy.</p>
+      <p className="lede">Pay with SePay. Access lasts for the window on the pass you buy.</p>
       {error ? <p className="error">{error}</p> : null}
       {plans.length === 0 && !error ? <p className="muted">No passes are on sale right now.</p> : null}
       <div className="plan-grid">
@@ -59,7 +62,7 @@ export function Pricing() {
             <p className="price">{formatVnd(plan.price_vnd)}</p>
             <p className="muted">{plan.duration_days} day window</p>
             <button type="button" disabled={busyId === plan.id} onClick={() => buy(plan)}>
-              {busyId === plan.id ? 'Starting…' : 'Pay with VietQR'}
+              {busyId === plan.id ? 'Starting…' : 'Pay now'}
             </button>
           </article>
         ))}

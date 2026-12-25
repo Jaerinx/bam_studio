@@ -1,6 +1,6 @@
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { createAdminClient, errorMessage, requireSuperAdmin } from "../_shared/supabase.ts";
-import { randomDigits, vietnamDateString, vietnamDayBounds } from "../_shared/time.ts";
+import { randomDigits, vietnamDateString, vietnamTtlockDayBounds } from "../_shared/time.ts";
 import { allowDevSkipTtlock, getPeriodPasscode, ttlockConfigured } from "../_shared/ttlock.ts";
 
 async function authorize(req: Request) {
@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
     const { actorId } = await authorize(req);
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     const serviceDate = typeof body.serviceDate === "string" ? body.serviceDate : vietnamDateString();
-    const { start, end } = vietnamDayBounds(serviceDate);
+    const { start, end } = vietnamTtlockDayBounds(serviceDate);
     const admin = createAdminClient();
 
     const { data: existing } = await admin

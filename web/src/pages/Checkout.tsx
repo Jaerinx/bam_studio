@@ -1,16 +1,20 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import QRCode from 'qrcode'
-import { formatVnd, formatWhen } from '../lib/api'
+import { formatVnd, formatWhen, invokeFunction } from '../lib/api'
 import { supabase } from '../lib/supabase'
-import type { Order } from '../lib/types'
+import type { CheckoutPayment, Order } from '../lib/types'
 
 export function Checkout() {
   const { orderId } = useParams()
+  const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const formRef = useRef<HTMLFormElement>(null)
   const [order, setOrder] = useState<Order | null>(null)
+  const [payment, setPayment] = useState<CheckoutPayment | null>(null)
   const [qr, setQr] = useState('')
   const [error, setError] = useState('')
+  const paymentResult = searchParams.get('payment')
 
   useEffect(() => {
     if (!orderId) return
@@ -41,19 +45,72 @@ export function Checkout() {
   }, [orderId, navigate])
 
   useEffect(() => {
-    if (!order) return
+    if (!orderId) return
+    invokeFunction<{ payment: CheckoutPayment }>('checkout-session', { orderId })
+      .then((result) => setPayment(result.payment))
+      .catch((err) => setError(err instanceof Error ? err.message : 'Could not start checkout'))
+  }, [orderId])
+
+  useEffect(() => {
+    if (!order || payment?.provider === 'sepay_pg') return
     const stored = sessionStorage.getItem(`checkout:${order.id}`)
-    const payment = stored ? (JSON.parse(stored) as { qrImageUrl?: string | null; qrPayload?: string | null }) : null
-    if (payment?.qrImageUrl) {
-      setQr(payment.qrImageUrl)
+    const storedPayment = stored
+      ? (JSON.parse(stored) as { qrImageUrl?: string | null; qrPayload?: string | null })
+      : null
+    if (payment?.qrImageUrl || storedPayment?.qrImageUrl) {
+      setQr(payment?.qrImageUrl || storedPayment?.qrImageUrl || '')
       return
     }
-    const payload = payment?.qrPayload || order.transfer_code
+    const payload = payment?.qrPayload || storedPayment?.qrPayload || order.transfer_code
     QRCode.toDataURL(payload, { margin: 1, width: 280 }).then(setQr).catch(() => setQr(''))
-  }, [order])
+  }, [order, payment])
+
+  const checkoutURL = payment?.checkoutUrl
+  const checkoutFormfields = payment?.provider === 'sepay_pg' ? payment.checkoutFields : null
+
+  useEffect(() => {
+    if (!orderId || !checkoutFormfields || paymentResult) return
+    const key = `checkout:${orderId}:autosubmit`
+    if (sessionStorage.getItem(key) !== '1') return
+    sessionStorage.removeItem(key)
+    formRef.current?.submit()
+  }, [orderId, checkoutFormfields, paymentResult])
 
   if (error) return <p className="error">{error}</p>
   if (!order) return <p className="muted">Loading checkout…</p>
+
+  if (checkoutFormfields && checkoutURL) {
+    return (
+      <section className="card narrow">
+        <p className="eyebrow">SePay checkout</p>
+        <h1>{formatVnd(order.amount_vnd)}</h1>
+        <p>
+          Continue to SePay to pay by bank transfer. Keep this invoice number if you need support:
+        </p>
+        <p className="code-chip">{order.transfer_code}</p>
+        {paymentResult === 'success' ? (
+          <p className="muted">Payment received. Waiting for SePay to confirm the order…</p>
+        ) : null}
+        {paymentResult === 'error' ? (
+          <p className="error">The payment did not complete. You can try again.</p>
+        ) : null}
+        {paymentResult === 'cancel' ? (
+          <p className="muted">Checkout was cancelled. You can pay when you are ready.</p>
+        ) : null}
+        <p className="muted">Status: {order.status}. Expires {formatWhen(order.expires_at)}.</p>
+        <form ref={formRef} action={checkoutURL} method="POST">
+          {Object.keys(checkoutFormfields).map((field) => (
+            <input key={field} type="hidden" name={field} value={checkoutFormfields[field]} />
+          ))}
+          <button type="submit">Pay now</button>
+        </form>
+        <p className="muted">
+          After SePay confirms the transfer, this page opens today’s code automatically.
+        </p>
+        <Link to="/account">Back to account</Link>
+      </section>
+    )
+  }
 
   return (
     <section className="card narrow">

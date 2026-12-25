@@ -8,7 +8,7 @@ export function Home() {
       <p className="eyebrow">Door access</p>
       <h1>A new studio code every day.</h1>
       <p className="lede">
-        Sign in with Google, pay with VietQR, and view today’s TTLock code while your day, month, or
+        Sign in with Google, pay with SePay, and view today’s TTLock code while your day, month, or
         year pass is active.
       </p>
       <div className="actions">

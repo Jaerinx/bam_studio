@@ -1,6 +1,6 @@
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { errorMessage, errorStatus, requireSuperAdmin } from "../_shared/supabase.ts";
-import { allowDevSkipTtlock, changePasscode, ttlockConfigured } from "../_shared/ttlock.ts";
+import { allowDevSkipTtlock, changePasscode, ttlockConfigured, ttlockGatewayEnabled } from "../_shared/ttlock.ts";
 import { vietnamDateString } from "../_shared/time.ts";
 
 Deno.serve(async (req) => {
@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
     const start = body.validFrom ? new Date(body.validFrom) : current.valid_from ? new Date(current.valid_from) : undefined;
     const end = body.validTo ? new Date(body.validTo) : current.valid_to ? new Date(current.valid_to) : undefined;
 
-    if (current.ttlock_pwd_id && ttlockConfigured()) {
+    if (current.ttlock_pwd_id && ttlockConfigured() && ttlockGatewayEnabled()) {
       await changePasscode({
         ttlockPwdId: current.ttlock_pwd_id,
         passcode: body.passcode ? nextPasscode : undefined,
@@ -37,7 +37,11 @@ Deno.serve(async (req) => {
         start,
         end,
       });
-    } else if (current.ttlock_pwd_id && !allowDevSkipTtlock()) {
+    } else if (current.ttlock_pwd_id && ttlockConfigured() && !ttlockGatewayEnabled() && body.passcode) {
+      return jsonResponse({
+        error: "Cloud passcodes cannot be rewritten without a gateway. Create a new offline code instead.",
+      }, 400);
+    } else if (current.ttlock_pwd_id && !ttlockConfigured() && !allowDevSkipTtlock()) {
       return jsonResponse({ error: "TTLock credentials are not configured" }, 500);
     }
 

@@ -64,7 +64,7 @@ export function AdminCodes() {
       <form className="card stack" onSubmit={createCode}>
         <h2>Create code</h2>
         <label>
-          Digits (leave blank for a random code)
+          Digits (leave blank to generate a TTLock offline code)
           <input value={passcode} onChange={(e) => setPasscode(e.target.value)} />
         </label>
         <label>
@@ -75,7 +75,7 @@ export function AdminCodes() {
           <input type="checkbox" checked={setAsToday} onChange={(e) => setSetAsToday(e.target.checked)} />
           Use as today’s member code
         </label>
-        <button type="submit">Create on lock</button>
+        <button type="submit">Create code</button>
       </form>
       <div className="card">
         <h2>Daily codes</h2>
