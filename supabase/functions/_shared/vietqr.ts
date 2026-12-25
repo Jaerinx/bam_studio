@@ -1,0 +1,58 @@
+function tlv(id: string, value: string) {
+  return `${id}${String(value.length).padStart(2, "0")}${value}`;
+}
+
+function crc16(payload: string) {
+  let crc = 0xffff;
+  for (let i = 0; i < payload.length; i += 1) {
+    crc ^= payload.charCodeAt(i) << 8;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1;
+      crc &= 0xffff;
+    }
+  }
+  return crc.toString(16).toUpperCase().padStart(4, "0");
+}
+
+export function buildVietQrPayload(input: {
+  bankBin: string;
+  accountNumber: string;
+  amountVnd: number;
+  transferCode: string;
+}) {
+  const merchant =
+    tlv("00", "A000000727") +
+    tlv(
+      "01",
+      tlv("00", input.bankBin) + tlv("01", input.accountNumber),
+    ) +
+    tlv("02", "QRIBFTTA");
+
+  const additional = tlv("08", input.transferCode);
+  const body =
+    tlv("00", "01") +
+    tlv("01", "12") +
+    tlv("38", merchant) +
+    tlv("53", "704") +
+    tlv("54", String(input.amountVnd)) +
+    tlv("58", "VN") +
+    tlv("62", additional) +
+    "6304";
+
+  return body + crc16(body);
+}
+
+export function vietQrImageUrl(input: {
+  bankCode: string;
+  accountNumber: string;
+  accountName: string;
+  amountVnd: number;
+  transferCode: string;
+}) {
+  const params = new URLSearchParams({
+    amount: String(input.amountVnd),
+    addInfo: input.transferCode,
+    accountName: input.accountName,
+  });
+  return `https://img.vietqr.io/image/${input.bankCode}-${input.accountNumber}-compact2.png?${params}`;
+}

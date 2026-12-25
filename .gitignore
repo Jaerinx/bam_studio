@@ -1,0 +1,17 @@
+node_modules
+dist
+dist-ssr
+*.local
+.env
+.env.*
+!.env.example
+web/.env
+web/.env.*
+!web/.env.example
+supabase/.env
+supabase/.temp
+.DS_Store
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea

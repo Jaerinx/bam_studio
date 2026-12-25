@@ -1,0 +1,63 @@
+# Local Supabase config for BAM Studio.
+# Create a dedicated Supabase project for this app. Do not reuse another product database.
+
+project_id = "bam_studio"
+
+[api]
+enabled = true
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+major_version = 15
+
+[studio]
+enabled = true
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "https://localhost:5173",
+]
+enable_signup = true
+
+[auth.email]
+enable_signup = false
+enable_confirmations = false
+
+[auth.external.google]
+enabled = true
+client_id = "env(GOOGLE_CLIENT_ID)"
+secret = "env(GOOGLE_SECRET)"
+skip_nonce_check = false
+
+[functions.create-order]
+verify_jwt = true
+
+[functions.get-today-code]
+verify_jwt = true
+
+[functions.admin-list-codes]
+verify_jwt = true
+
+[functions.admin-create-code]
+verify_jwt = true
+
+[functions.admin-change-code]
+verify_jwt = true
+
+[functions.admin-delete-code]
+verify_jwt = true
+
+[functions.admin-set-role]
+verify_jwt = true
+
+[functions.payment-webhook]
+verify_jwt = false
+
+[functions.rotate-daily-code]
+verify_jwt = false
