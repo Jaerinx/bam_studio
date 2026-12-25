@@ -15,7 +15,7 @@ The member site is a static Vite app for GitHub Pages. Supabase holds auth, tabl
 
 1. Copy `web/.env.example` to `web/.env.local` and fill in the public Supabase values.
 2. Copy `supabase/.env.example` to `supabase/.env` for local function secrets.
-3. Apply `supabase/migrations/20261225120000_init.sql` on the new Supabase project.
+3. Apply `supabase/migrations/20261225120905_init.sql` on the new Supabase project.
 4. Deploy the Edge Functions and set the secrets listed in `docs/secrets.md`.
 5. Enable Google auth, then sign in with Google and promote that account:
 
